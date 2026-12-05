@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Community Library</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { margin-bottom: 0.25rem; }
+    h2 { margin-top: 2rem; border-bottom: 2px solid #ddd; padding-bottom: 0.25rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #eee; }
+    th { background: #f5f5f5; }
+    ol { padding-left: 1.25rem; }
+    li { margin: 0.4rem 0; }
+    .status { color: #666; font-style: italic; }
+    .error { color: #b00020; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <h1>Community Library</h1>
+  <p class="status">Live data from Supabase.</p>
+
+  <h2>Top 3 most popular books</h2>
+  <div id="popular" class="status">Loading...</div>
+
+  <h2>Full catalogue</h2>
+  <div id="catalogue" class="status">Loading...</div>
+
+  <script>
+    // ---- FILL THESE IN (the anon key is safe to put here; NEVER use the service role key) ----
+    const SUPABASE_URL = "https://dpmnfgaahtpkyumlraow.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_07N_OiXZwaDM51wvDENBDg_tAqYgmpA";
+    // ------------------------------------------------------------------------------------------
+
+    const FUNCTION_URL = SUPABASE_URL + "/functions/v1/popular-books";
+
+    function showError(el, message) {
+      el.className = "error";
+      el.textContent = message;
+    }
+
+    // Catalogue: read straight from the database through Supabase's REST API
+    async function loadCatalogue() {
+      const el = document.getElementById("catalogue");
+      try {
+        const res = await fetch(
+          SUPABASE_URL + "/rest/v1/books?select=title,author,published_year,copies_total&order=title.asc",
+          { headers: { apikey: SUPABASE_ANON_KEY } }
+        );
+        if (!res.ok) throw new Error("Request failed (" + res.status + ")");
+        const books = await res.json();
+
+        if (books.length === 0) {
+          showError(el, "The catalogue came back empty. Check that the books table has a public read policy.");
+          return;
+        }
+
+        const table = document.createElement("table");
+        const head = table.createTHead().insertRow();
+        ["Title", "Author", "Year", "Copies"].forEach(function (h) {
+          const th = document.createElement("th");
+          th.textContent = h;
+          head.appendChild(th);
+        });
+
+        const body = table.createTBody();
+        books.forEach(function (b) {
+          const row = body.insertRow();
+          [b.title, b.author, b.published_year ?? "", b.copies_total].forEach(function (v) {
+            row.insertCell().textContent = v;
+          });
+        });
+
+        el.className = "";
+        el.replaceChildren(table);
+      } catch (err) {
+        showError(el, "Could not load the catalogue: " + err.message);
+      }
+    }
+
+    // Popular books: read from the Edge Function
+    async function loadPopular() {
+      const el = document.getElementById("popular");
+      try {
+        const res = await fetch(FUNCTION_URL);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
+
+        if (data.length === 0) {
+          el.textContent = "No loans recorded yet.";
+          return;
+        }
+
+        const list = document.createElement("ol");
+        data.forEach(function (b) {
+          const li = document.createElement("li");
+          li.textContent = b.title + " by " + b.author + " (" + b.borrow_count + " borrows)";
+          list.appendChild(li);
+        });
+
+        el.className = "";
+        el.replaceChildren(list);
+      } catch (err) {
+        showError(el, "Could not load popular books: " + err.message);
+      }
+    }
+
+    if (SUPABASE_URL.includes("YOUR-PROJECT-REF") || SUPABASE_ANON_KEY.includes("YOUR-ANON-KEY")) {
+      showError(document.getElementById("popular"), "Open index.html in a text editor and fill in SUPABASE_URL and SUPABASE_ANON_KEY.");
+      showError(document.getElementById("catalogue"), "Same fix: set SUPABASE_URL and SUPABASE_ANON_KEY at the top of the script.");
+    } else {
+      loadPopular();
+      loadCatalogue();
+    }
+  </script>
+
+</body>
+</html>
